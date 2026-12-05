@@ -284,3 +284,10 @@ svg.score .lyric { font: 500 13px var(--sans); fill: var(--ink); text-anchor: mi
 .transfer { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #transfer .hint { margin: 12px 0 8px; font-size: 14px; color: var(--muted); }
 textarea.code { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border: 1px solid var(--ink); border-radius: 8px; background: var(--surface); color: var(--ink); word-break: break-all; resize: vertical; }
+.compare { margin: 4px 0 6px; }
+.compare p { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+.compare .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.compare .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.rh-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; padding: 10px 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 12px; font-size: 16px; }
+.rh-note strong { color: var(--accent-text); font-size: 18px; }
+.rh-note .secondary.small { flex: none; padding: 7px 12px; min-height: 38px; font-size: 14px; background: #fff; }

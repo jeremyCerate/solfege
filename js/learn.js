@@ -34,16 +34,24 @@ const READ_LEVELS = [
 ];
 // sizes : intervalles proposés (1 = seconde … 7 = octave) ; dir : up, down ou both
 const S2_5 = [1, 2, 3, 4];
+const UP = 'En montant, depuis toute note';
+const DOWN = 'En descendant, depuis toute note';
+const MIX = 'Mélangés';
 const IV_LEVELS = [
   { id: 'iv1', group: 'Depuis do', title: 'De la seconde à la quinte', desc: 'do-ré, do-mi, do-fa, do-sol', from: 'do', sizes: S2_5, dir: 'up' },
   { id: 'iv2', group: 'Depuis do', title: "Jusqu'à l'octave", desc: "Avec la sixte, la septième et l'octave", from: 'do', sizes: [1, 2, 3, 4, 5, 6, 7], dir: 'up' },
-  { id: 'iv5', group: 'De la seconde à la quinte, depuis toute note', title: 'Seconde ou tierce ?', desc: 'Montants : pas conjoint ou petit saut', from: 'all', sizes: [1, 2], dir: 'up' },
-  { id: 'iv6', group: 'De la seconde à la quinte, depuis toute note', title: 'Tierce ou quarte ?', desc: 'Montants : In manus tuas ou Ostende nobis', from: 'all', sizes: [2, 3], dir: 'up' },
-  { id: 'iv7', group: 'De la seconde à la quinte, depuis toute note', title: 'Quarte ou quinte ?', desc: 'Montants : Ostende nobis ou Esprit consolateur', from: 'all', sizes: [3, 4], dir: 'up' },
-  { id: 'iv8', group: 'De la seconde à la quinte, depuis toute note', title: 'Les quatre, montants', desc: 'Seconde, tierce, quarte, quinte vers le haut', from: 'all', sizes: S2_5, dir: 'up' },
-  { id: 'iv9', group: 'De la seconde à la quinte, depuis toute note', title: 'Les quatre, descendants', desc: 'Seconde, tierce, quarte, quinte vers le bas', from: 'all', sizes: S2_5, dir: 'down' },
-  { id: 'iv3', group: 'De la seconde à la quinte, depuis toute note', title: 'Montants et descendants', desc: 'Les quatre intervalles, dans les deux sens', from: 'all', sizes: S2_5, dir: 'both' },
-  { id: 'iv4', group: "Jusqu'à l'octave", title: 'Depuis toute note', desc: 'Tous les intervalles, montants et descendants', from: 'all', sizes: [1, 2, 3, 4, 5, 6, 7], dir: 'both' },
+  { id: 'iv10', group: UP, title: 'Tierce ou quinte ?', desc: 'In manus tuas ou Esprit consolateur : les plus faciles à distinguer', from: 'all', sizes: [2, 4], dir: 'up' },
+  { id: 'iv5', group: UP, title: 'Seconde ou tierce ?', desc: 'Pas conjoint ou petit saut', from: 'all', sizes: [1, 2], dir: 'up' },
+  { id: 'iv6', group: UP, title: 'Tierce ou quarte ?', desc: 'In manus tuas ou Ostende nobis', from: 'all', sizes: [2, 3], dir: 'up' },
+  { id: 'iv7', group: UP, title: 'Quarte ou quinte ?', desc: 'Ostende nobis ou Esprit consolateur', from: 'all', sizes: [3, 4], dir: 'up' },
+  { id: 'iv8', group: UP, title: 'Les quatre', desc: 'Seconde, tierce, quarte, quinte vers le haut', from: 'all', sizes: S2_5, dir: 'up' },
+  { id: 'iv11', group: DOWN, title: 'Seconde ou tierce ?', desc: 'Pas conjoint ou petit saut, vers le bas', from: 'all', sizes: [1, 2], dir: 'down' },
+  { id: 'iv12', group: DOWN, title: 'Tierce ou quarte ?', desc: 'Vers le bas', from: 'all', sizes: [2, 3], dir: 'down' },
+  { id: 'iv13', group: DOWN, title: 'Quarte ou quinte ?', desc: 'Vers le bas', from: 'all', sizes: [3, 4], dir: 'down' },
+  { id: 'iv9', group: DOWN, title: 'Les quatre', desc: 'Seconde, tierce, quarte, quinte vers le bas', from: 'all', sizes: S2_5, dir: 'down' },
+  { id: 'iv3', group: MIX, title: 'Montants et descendants', desc: 'De la seconde à la quinte, dans les deux sens', from: 'all', sizes: S2_5, dir: 'both' },
+  { id: 'iv14', group: MIX, title: 'Les deux notes ensemble', desc: 'De la seconde à la quinte, jouées en même temps', from: 'all', sizes: S2_5, dir: 'up', harm: true },
+  { id: 'iv4', group: MIX, title: "Jusqu'à l'octave", desc: 'Tous les intervalles, montants et descendants', from: 'all', sizes: [1, 2, 3, 4, 5, 6, 7], dir: 'both' },
 ];
 const IV_FROM = [['rnd', 'Au hasard'], ...NAMES.map((n, k) => [String(k), n])];
 const RH_LEVELS = [
@@ -216,6 +224,7 @@ function openIv(level) {
       <div class="listen"><button class="play" data-learn="replay">${PLAY}<span><strong>Écouter</strong><small>autant de fois que tu veux</small></span></button></div>
       <div class="sheet"><div class="sheet-label" id="sheet-label"></div><div id="score"></div></div>
       <p class="feedback" id="feedback" role="status"></p>
+      <div id="compare"></div>
       <div id="chant"></div>
       <div id="result"></div>
     </main>
@@ -244,13 +253,28 @@ function nextIv() {
   document.getElementById('feedback').className = 'feedback';
   unmountChants();
   document.getElementById('chant').innerHTML = '';
+  document.getElementById('compare').innerHTML = '';
   drawIv();
   playIv();
 }
 
+function playPair(a, b) {
+  stopAll();
+  if (st.level.harm) { playStep(a, 1.6); playStep(b, 1.6); }
+  else playSequence([{ step: a, dur: BEAT }, { step: b, dur: BEAT * 2 }], { tempo: 66 });
+}
+
 function playIv() {
-  if (!st) return;
-  playSequence([{ step: st.a, dur: BEAT }, { step: st.b, dur: BEAT * 2 }], { tempo: 66 });
+  if (st) playPair(st.a, st.b);
+}
+
+// Après la réponse : entendre chaque intervalle proposé depuis la même note, pour comparer
+const ivTarget = (k) => (st.b < st.a ? st.a - k : st.a + k);
+const ivPlayable = (k) => { const b = ivTarget(k); return b >= -4 && b <= 11 && Math.abs(midi(b) - midi(st.a)) !== 6; };
+function compareRow() {
+  const size = Math.abs(st.b - st.a);
+  const btns = st.sizes.filter(ivPlayable).map((k) => `<button class="chip${k === size ? ' on' : ''}" data-learn="cmp" data-val="${k}">${IV_NAMES[k]}</button>`).join('');
+  return `<div class="compare"><p>Compare à l'oreille, depuis ${noteName(st.a)} ${st.b < st.a ? 'en descendant' : 'en montant'} :</p><div class="chips">${btns}</div></div>`;
 }
 
 function drawIv() {
@@ -265,7 +289,7 @@ function drawIv() {
   });
   document.getElementById('sheet-label').textContent = done
     ? `${noteName(st.a)} → ${noteName(st.b)}`
-    : `La première note est ${noteName(st.a)}. Où va la seconde ?`;
+    : st.level.harm ? `La note grave est ${noteName(st.a)}. Quelle est l'autre ?` : `La première note est ${noteName(st.a)}. Où va la seconde ?`;
   document.getElementById('progress').textContent = `Question ${Math.min(st.i + 1, IV_COUNT)} sur ${IV_COUNT} · ${st.ok} juste${st.ok > 1 ? 's' : ''}`;
   const pad = document.getElementById('pad');
   if (done) {
@@ -294,6 +318,7 @@ function answerIv(k) {
     mountChants(box);
   }
   fb.className = 'feedback ' + (good ? 'ok' : 'bad');
+  document.getElementById('compare').innerHTML = compareRow();
   drawIv();
   playIv();
 }
@@ -320,12 +345,14 @@ function openRh(level) {
   p.rhTempo ||= '60';
   st = {
     kind: 'rh', level, tempo: Number(p.rhTempo), phase: 'ready', taps: [], playing: null, done: false,
+    note: rnd(8), // do à do aigu : la note sur laquelle chanter le rythme
     events: generateRhythm({ measures: RH_MEASURES, figs: level.figs }),
   };
   env.app.innerHTML = `
     ${bar(level.title, 'rh')}
     <main class="ex learn">
       <div class="field"><h3>Tempo</h3>${seg('rhTempo', RH_TEMPI, p.rhTempo)}</div>
+      <div class="rh-note"><span>Chante le rythme sur <strong>${NAMES[mod(st.note, 7)]}${st.note === 7 ? ' aigu' : ''}</strong></span><button class="secondary small" data-learn="rh-note">Entendre la note</button></div>
       <div class="sheet"><div class="sheet-label">4/4 · quatre temps pour rien, puis frappe chaque note. Ne frappe pas sur les silences.</div><div id="score"></div></div>
       <div class="beats" id="beats" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       <p class="feedback" id="feedback" role="status"></p>
@@ -407,7 +434,7 @@ function rhStart(events, phase, onEnd) {
 
 function rhModel() {
   setFeedback('Le modèle, après quatre temps pour rien.', '');
-  rhStart(st.events.map((e) => ({ step: e.step == null ? null : 4, dur: e.dur })), 'model', () => {
+  rhStart(st.events.map((e) => ({ step: e.step == null ? null : st.note, dur: e.dur })), 'model', () => {
     st.phase = 'ready';
     setFeedback(st.done ? '' : 'À toi quand tu veux.', '');
     drawRh();
@@ -525,6 +552,8 @@ function onClick(ev) {
   if (d.learn === 'rh-stop') return rhStop();
   if (d.learn === 'rh-retry') return rhReset();
   if (d.learn === 'replay') { ensureAudio(); return playIv(); }
+  if (d.learn === 'cmp') { ensureAudio(); return playPair(st.a, ivTarget(Number(d.val))); }
+  if (d.learn === 'rh-note') { ensureAudio(); return playStep(st.note, 1.2); }
   if (d.learn === 'next') {
     st.i++;
     if (st.i >= IV_COUNT) return finishIv();
