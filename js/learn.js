@@ -352,7 +352,7 @@ function openRh(level) {
     ${bar(level.title, 'rh')}
     <main class="ex learn">
       <div class="field"><h3>Tempo</h3>${seg('rhTempo', RH_TEMPI, p.rhTempo)}</div>
-      <div class="rh-note"><span>Chante le rythme sur <strong>${NAMES[mod(st.note, 7)]}${st.note === 7 ? ' aigu' : ''}</strong></span><button class="secondary small" data-learn="rh-note">Entendre la note</button></div>
+      <div class="rh-note"><span>Toutes les notes sont des <strong>${NAMES[mod(st.note, 7)]}${st.note === 7 ? ' aigus' : ''}</strong></span><button class="secondary small" data-learn="rh-note">Entendre ${NAMES[mod(st.note, 7)]}</button></div>
       <div class="sheet"><div class="sheet-label">4/4 · quatre temps pour rien, puis frappe chaque note. Ne frappe pas sur les silences.</div><div id="score"></div></div>
       <div class="beats" id="beats" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
       <p class="feedback" id="feedback" role="status"></p>
@@ -360,7 +360,7 @@ function openRh(level) {
     </main>
     <footer class="pad" id="pad"></footer>`;
   if (score) score.destroy();
-  score = new Score(document.getElementById('score'), { mode: 'rhythm', measures: RH_MEASURES, single: true, size: 13 });
+  score = new Score(document.getElementById('score'), { mode: 'rhythm', measures: RH_MEASURES, size: 11 });
   rhReset();
   window.scrollTo(0, 0);
 }
@@ -385,7 +385,8 @@ function setFeedback(txt, cls) {
 function drawRh() {
   let k = 0;
   score.setData({
-    events: st.events.map((e) => ({ ...e, state: e.step != null && st.states ? st.states[k++] : '' })),
+    // sur la portée, chaque note du rythme est placée à la hauteur tirée au hasard
+    events: st.events.map((e) => ({ ...e, step: e.step == null ? null : st.note, state: e.step != null && st.states ? st.states[k++] : '' })),
     cursor: false,
   });
   const pad = document.getElementById('pad');
