@@ -11,8 +11,6 @@ let raf = 0;
 let timer = 0;
 
 const COUNT = 10; // questions par série
-const HOLD = 700; // ms de justesse à tenir
-const GIVE_UP = 12000; // ms avant de passer
 const TOL = 35; // cents : juste
 const LAT = 70; // ms : délai du micro, pour la lecture chantée
 const IV_NAMES = ['', 'seconde', 'tierce', 'quarte', 'quinte'];
@@ -78,12 +76,13 @@ export function initSing(e2) {
     env.save();
     document.getElementById('tempo-val').textContent = `${sg.tempo} à la noire`;
   });
+  window.addEventListener('resize', () => { if (sg && sg.kind !== 'read') drawWave(); });
   window.addEventListener('audio-interrupted', () => {
     if (!sg) return;
     stopListening();
     stopMic();
     if (sg.kind === 'read' && sg.phase !== 'done') { sg.phase = 'ready'; drawRead(); setFb('Interrompu. Relance quand tu veux.', ''); }
-    else if (sg.kind !== 'read' && sg.phase === 'listen') { sg.phase = 'paused'; drawPad(); setFb('Interrompu : touche « Réécouter » pour reprendre.', ''); }
+    else if (sg.kind !== 'read' && sg.phase === 'rec') { sg.phase = 'ready'; sg.bars = []; drawPad(); drawWave(); setFb('Interrompu. Touche « Chanter » pour reprendre.', ''); }
   });
 }
 
@@ -142,41 +141,109 @@ async function needMic() {
   }
 }
 
+// ---------- forme d'onde (une note, un intervalle) ----------
+const WAVE = `<div class="wave" id="wave">
+    <canvas id="wave-cv" aria-hidden="true"></canvas>
+    <span class="wave-rec" aria-hidden="true">J’écoute</span>
+    <p class="wave-hint" id="wave-hint"></p>
+  </div>`;
+const MIC = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const MAX_REC = 10000; // ms : au-delà, on juge ce qui a été chanté
+const BAR_MS = 45; // une barre de la forme d'onde
+
+const level01 = (rms) => Math.max(0, Math.min(1, (Math.log10(rms || 1e-6) + 2.4) / 1.9));
+
+function drawWave() {
+  const cv = document.getElementById('wave-cv');
+  const box = document.getElementById('wave');
+  if (!cv || !sg) return;
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const C = { ink: css.getPropertyValue('--ink').trim(), line: css.getPropertyValue('--line').trim(), ok: css.getPropertyValue('--ok').trim(), warn: css.getPropertyValue('--accent-text').trim(), bad: css.getPropertyValue('--bad').trim(), gold: css.getPropertyValue('--accent').trim() };
+  const STEP = 6, BW = 4;
+  const n = Math.floor((w - 12) / STEP);
+  const judged = sg.phase === 'shown' && sg.judged;
+  const all = sg.bars || [];
+  // pendant le chant, la forme d'onde défile ; une fois jugée, on montre toute la prise
+  const bars = !judged || all.length <= n ? all.slice(-n) : Array.from({ length: n }, (_, i) => all[Math.floor((i * all.length) / n)]);
+  for (let i = 0; i < n; i++) {
+    const b = bars[i];
+    const x = 6 + i * STEP;
+    const bh = b ? Math.max(4, level01(b.amp) * (h - 14)) : 4;
+    let col = C.line;
+    if (b) {
+      if (!judged) col = sg.phase === 'rec' && i === bars.length - 1 ? C.gold : C.ink;
+      else if (b.c == null) col = C.line;
+      else col = Math.abs(b.c) <= 50 ? C.ok : Math.abs(b.c) <= 100 ? C.warn : C.bad;
+    }
+    g.fillStyle = col;
+    const y = (h - bh) / 2;
+    if (g.roundRect) { g.beginPath(); g.roundRect(x, y, BW, bh, 2); g.fill(); } else g.fillRect(x, y, BW, bh);
+  }
+  box.classList.toggle('rec', sg.phase === 'rec');
+  const hint = document.getElementById('wave-hint');
+  const empty = !(sg.bars && sg.bars.length);
+  hint.hidden = !(empty && sg.phase !== 'rec');
+  hint.textContent = sg.phase === 'idle' ? 'Ta voix s’affichera ici.' : 'Touche « Chanter », chante la note, puis « OK ».';
+}
+
 // ---------- ouverture ----------
 export function openSing(level) {
   stopSing();
   stopAll();
   ensureAudio();
   if (level.kind === 'read') return openRead(level);
-  sg = { kind: level.kind, level, i: 0, ok: 0, cur: null, a: null, phase: 'idle', miss: [] };
+  sg = { kind: level.kind, level, i: 0, ok: 0, cur: null, a: null, phase: 'idle', miss: [], bars: [] };
   env.app.innerHTML = `
     ${env.bar(level.title, 'sing')}
     <main class="ex learn">
+      <div class="pbar" aria-hidden="true"><i id="pbar"></i></div>
       <p class="progress" id="progress"></p>
       <div class="sheet"><div class="sheet-label" id="sheet-label"></div><div id="score"></div></div>
-      ${GAUGE}
+      ${WAVE}
       <p class="feedback" id="feedback" role="status"></p>
       <div id="result"></div>
     </main>
     <footer class="pad" id="pad"></footer>`;
   score = new Score(document.getElementById('score'), { mode: 'pitch', slots: level.kind === 'iv' ? 2 : 1, size: 15, dots: false });
   drawPad();
-  setFb('Mets-toi au calme. Le micro écoute après que le piano a joué.', '');
+  setFb('', '');
   document.getElementById('progress').textContent = `${level.kind === 'iv' ? 'Intervalle' : 'Note'} 1 sur ${COUNT}`;
   document.getElementById('sheet-label').textContent = level.kind === 'iv' ? 'Le piano donne la première note.' : 'Le piano donne la note.';
+  requestAnimationFrame(drawWave);
 }
 
 function drawPad() {
   const pad = document.getElementById('pad');
   if (!pad || !sg) return;
+  pad.className = 'pad';
   if (sg.phase === 'idle') {
     pad.innerHTML = '<div class="row actions"><button class="primary" data-sing="begin">Commencer</button></div>';
-  } else if (sg.phase === 'listen' || sg.phase === 'play' || sg.phase === 'paused') {
+  } else if (sg.phase === 'ready') {
     const name = noteName(sg.kind === 'iv' ? sg.a : sg.cur);
     pad.innerHTML = `<div class="row actions">
-      <button class="secondary" data-sing="replay">Réécouter ${name}</button>
-      ${sg.kind === 'iv' ? '<button class="secondary" data-sing="hint">Entendre la réponse</button>' : ''}
-      <button class="secondary" data-sing="skip">Passer</button></div>`;
+        <button class="secondary" data-sing="replay">Réécouter ${name}</button>
+        ${sg.kind === 'iv' ? '<button class="secondary" data-sing="hint">Entendre la réponse</button>' : ''}
+        <button class="secondary" data-sing="skip">Passer</button></div>
+      <div class="row actions"><button class="primary big" data-sing="rec">${MIC}<span>Chanter</span></button></div>`;
+  } else if (sg.phase === 'rec') {
+    pad.innerHTML = `<div class="row actions">
+        <button class="secondary" data-sing="cancel">Annuler</button>
+        <button class="primary big" data-sing="ok">OK</button></div>`;
+  } else if (sg.phase === 'shown') {
+    const v = sg.verdict;
+    pad.className = `pad vdpad ${v.good ? 'is-ok' : 'is-bad'}`;
+    pad.innerHTML = `<div class="row vd">
+        <span class="vd-icon" aria-hidden="true">${v.good ? '✓' : '✕'}</span>
+        <div class="vd-body" role="status"><p class="vd-title">${v.title}</p><p class="vd-text">${v.text}</p></div></div>
+      <div class="row actions">
+        ${v.good ? '<button class="secondary" data-sing="listen">Réécouter</button>' : '<button class="secondary" data-sing="retry">Réessayer</button>'}
+        <button class="primary" data-sing="next">Continuer</button></div>`;
   } else pad.innerHTML = '';
 }
 
@@ -184,6 +251,7 @@ function drawPad() {
 function nextQuestion() {
   const lv = sg.level;
   sg.helped = false;
+  sg.answered = false;
   if (sg.kind === 'note') {
     let s;
     do { s = lv.range[0] + rnd(lv.range[1] - lv.range[0] + 1); } while (s === sg.cur);
@@ -208,72 +276,132 @@ function nextQuestion() {
     score.setData({ events: [{ step: a, dur: 12 }], cursor: true });
     document.getElementById('sheet-label').textContent = `Chante la ${IV_NAMES[size]} ${b > a ? 'au-dessus' : 'en dessous'} de ${noteName(a)}.`;
   }
-  document.getElementById('progress').textContent = `${sg.kind === 'iv' ? 'Intervalle' : 'Note'} ${sg.i + 1} sur ${COUNT} · ${sg.ok} juste${sg.ok > 1 ? 's' : ''}`;
+  document.getElementById('progress').textContent = `${sg.kind === 'iv' ? 'Intervalle' : 'Note'} ${sg.i + 1} sur ${COUNT}`;
+  document.getElementById('pbar').style.width = `${(sg.i / COUNT) * 100}%`;
+  sg.bars = [];
   giveNote();
 }
 
-// Le piano joue, puis le micro écoute (pour ne pas s'entendre lui-même)
 function giveNote() {
   stopListening();
   ensureAudio();
-  sg.phase = 'play';
+  sg.phase = 'ready';
   playStep(sg.kind === 'iv' ? sg.a : sg.cur, 1.1);
-  setFb('Écoute…', '');
+  setFb('', '');
   drawPad();
-  clearTimeout(timer);
-  timer = setTimeout(listen, 1500);
+  drawWave();
 }
 
-function listen() {
-  if (!sg) return;
-  sg.phase = 'listen';
-  sg.acc = 0;
-  sg.since = performance.now();
-  setFb(sg.kind === 'iv' ? 'À toi : chante la note demandée.' : 'À toi : chante.', '');
+// « Chanter » : on coupe le piano, on écoute jusqu'à « OK »
+function startRec() {
+  stopListening();
+  stopAll();
+  clearTimeout(timer);
+  sg.phase = 'rec';
+  sg.frames = [];
+  sg.bars = [];
+  sg.judged = false;
+  setFb('Chante, puis touche « OK ».', '');
   drawPad();
-  let last = performance.now();
+  const target = midi(sg.target);
+  const t0 = performance.now();
+  let barT = t0;
+  let acc = [];
   const loop = () => {
-    if (!sg || sg.phase !== 'listen') return;
+    if (!sg || sg.phase !== 'rec') return;
     const now = performance.now();
-    const dt = Math.min(100, now - last);
-    last = now;
     const p = detect();
-    if (p.midi == null) { showGauge(null); sg.acc = Math.max(0, sg.acc - dt * 0.3); }
-    else {
-      const c = centsOff(p.midi, midi(sg.target));
-      showGauge(p.midi, c);
-      sg.acc = Math.abs(c) <= TOL ? sg.acc + dt : Math.max(0, sg.acc - dt * 0.5);
+    if (now - t0 > 120) { // laisse passer le clic et la fin du piano
+      const f = { t: now, rms: p.rms, c: p.midi == null ? null : centsOff(p.midi, target) };
+      sg.frames.push(f);
+      acc.push(f);
     }
-    if (sg.acc >= HOLD) return answer(true);
-    if (now - sg.since > GIVE_UP) return answer(false);
+    if (now - barT >= BAR_MS) {
+      const cs = acc.filter((f) => f.c != null).map((f) => f.c).sort((x, y) => x - y);
+      sg.bars.push({ amp: acc.reduce((m, f) => Math.max(m, f.rms), 0), c: cs.length * 2 >= acc.length && cs.length ? cs[cs.length >> 1] : null });
+      acc = [];
+      barT = now;
+      drawWave();
+    }
+    if (now - t0 > MAX_REC) return judge();
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
 }
 
-function answer(good) {
+const median = (v) => { const s = [...v].sort((x, y) => x - y); return s[s.length >> 1]; };
+
+// Après « OK » : on retient la hauteur tenue (sans l'attaque), à l'octave près
+function judge() {
   stopListening();
-  sg.phase = 'shown';
-  const right = good && !sg.helped;
-  if (right) sg.ok++;
-  else sg.miss.push(noteName(sg.target));
-  const name = noteName(sg.target);
-  if (sg.kind === 'iv') {
-    score.setData({ events: [{ step: sg.a, dur: 12 }, { step: sg.target, dur: 12, state: good ? 'ok' : 'ghost' }], cursor: false });
-    setFb(good ? `Juste : ${name}.${sg.helped ? ' (avec l’aide)' : ''}` : `C'était ${name}. Écoute-la.`, good ? 'ok' : 'bad');
-  } else {
-    score.setData({ events: [{ step: sg.target, dur: 12, state: good ? 'ok' : 'ghost' }], cursor: false });
-    setFb(good ? `Juste : ${name}.` : `Pas encore. C'était ${name}, écoute-la.`, good ? 'ok' : 'bad');
+  const fr = sg.frames;
+  let voicedMs = 0;
+  for (let i = 1; i < fr.length; i++) if (fr[i].c != null) voicedMs += fr[i].t - fr[i - 1].t;
+  if (voicedMs < 350) {
+    sg.phase = 'ready';
+    drawPad();
+    drawWave();
+    setFb('Je ne t’ai pas bien entendu. Chante un peu plus fort et plus longtemps, puis touche « OK ».', 'bad');
+    return;
   }
+  const v = fr.filter((f) => f.c != null).map((f) => f.c);
+  const core = v.slice(Math.floor(v.length * 0.25));
+  const m0 = median(core);
+  const c = median(core.map((x) => x - 1200 * Math.round((x - m0) / 1200)));
+  const good = Math.abs(c) <= 50;
+  const name = noteName(sg.target);
+  const sung = chromaName(midi(sg.target) + c / 100);
+  let title, text;
+  if (good) {
+    title = 'Juste !';
+    text = Math.abs(c) <= 25 ? `C’est bien ${name}.` : `C’est bien ${name}, un poil ${c > 0 ? 'haut' : 'bas'}.`;
+  } else if (Math.abs(c) <= 100) {
+    title = 'Presque';
+    text = `Un peu trop ${c > 0 ? 'haut' : 'bas'} : ${c > 0 ? 'descends' : 'monte'} à peine. Il fallait ${name}, écoute-la.`;
+  } else {
+    title = 'Pas tout à fait';
+    text = `Tu as chanté ${sung}${Math.abs(c) <= 300 ? ` (trop ${c > 0 ? 'haut' : 'bas'})` : ''}, il fallait ${name}. Écoute-la.`;
+  }
+  if (sg.answered && good) text += ' Compté au premier essai seulement.';
+  showVerdict(good, title, text);
+}
+
+function showVerdict(good, title, text) {
+  stopListening();
+  if (!sg.answered) {
+    sg.answered = true;
+    if (good && !sg.helped) sg.ok++;
+    else sg.miss.push(noteName(sg.target));
+  }
+  if (good && sg.helped && !text.includes('aide')) text += ' (avec l’aide)';
+  sg.phase = 'shown';
+  sg.judged = true;
+  sg.verdict = { good, title, text };
+  const st = good ? 'ok' : 'ghost';
+  score.setData({ events: sg.kind === 'iv' ? [{ step: sg.a, dur: 12 }, { step: sg.target, dur: 12, state: st }] : [{ step: sg.target, dur: 12, state: st }], cursor: false });
+  setFb('', '');
   drawPad();
-  if (!good) playStep(sg.target, 1.1);
+  drawWave();
+  document.getElementById('pbar').style.width = `${((sg.i + 1) / COUNT) * 100}%`;
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    if (!sg) return;
-    sg.i++;
-    if (sg.i >= COUNT) finishSeries();
-    else nextQuestion();
-  }, good ? 1100 : 2200);
+  if (!good) timer = setTimeout(() => sg && sg.phase === 'shown' && playStep(sg.target, 1.1), 350);
+}
+
+function hearAnswer() {
+  stopAll();
+  if (sg.kind === 'iv') {
+    playStep(sg.a, 0.9);
+    clearTimeout(timer);
+    timer = setTimeout(() => sg && playStep(sg.target, 1.1), 750);
+  } else playStep(sg.target, 1.1);
+}
+
+function nextOrEnd() {
+  clearTimeout(timer);
+  stopAll();
+  sg.i++;
+  if (sg.i >= COUNT) finishSeries();
+  else nextQuestion();
 }
 
 function finishSeries() {
@@ -281,6 +409,7 @@ function finishSeries() {
   const ratio = sg.ok / COUNT;
   env.record(sg.level.id, ratio);
   document.getElementById('progress').textContent = 'Série terminée';
+  document.getElementById('wave')?.remove();
   setFb('', '');
   const counts = {};
   for (const n of sg.miss) counts[n] = (counts[n] || 0) + 1;
@@ -477,22 +606,23 @@ async function onClick(ev) {
     if (!(await needMic())) return;
     return nextQuestion();
   }
-  if (a === 'replay') {
-    if (!(await needMic())) return;
-    return giveNote();
-  }
+  if (a === 'replay') return giveNote();
   if (a === 'hint') {
-    // le micro se tait pendant que le piano donne la réponse
     sg.helped = true;
-    stopListening();
-    sg.phase = 'play';
-    playStep(sg.target, 1.1);
+    hearAnswer();
     setFb('Écoute la réponse, puis chante-la.', '');
-    clearTimeout(timer);
-    timer = setTimeout(listen, 1500);
     return;
   }
-  if (a === 'skip') return answer(false);
+  if (a === 'rec') {
+    if (!(await needMic())) return;
+    return startRec();
+  }
+  if (a === 'ok') return judge();
+  if (a === 'cancel') { stopListening(); sg.bars = []; sg.phase = 'ready'; drawPad(); drawWave(); return setFb('', ''); }
+  if (a === 'skip') return showVerdict(false, 'Passé', `C’était ${noteName(sg.target)}. Écoute-la.`);
+  if (a === 'retry') { clearTimeout(timer); stopAll(); sg.bars = []; sg.judged = false; score.setData({ events: [{ step: sg.kind === 'iv' ? sg.a : sg.target, dur: 12 }], cursor: sg.kind === 'iv' }); return giveNote(); }
+  if (a === 'listen') return hearAnswer();
+  if (a === 'next') return nextOrEnd();
   if (a === 'first') return playStep(sg.events.find((x) => x.step != null).step, 1.0);
   if (a === 'model') return readModel();
   if (a === 'sing') return readSing();

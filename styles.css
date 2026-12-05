@@ -304,3 +304,30 @@ textarea.code { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; padd
 .heard { min-height: 24px; margin-top: 6px; font-size: 15px; text-align: center; color: var(--ink); }
 .heard small { color: var(--muted); }
 input[type=range][data-sing-tempo] { width: 100%; accent-color: var(--accent-text); }
+
+/* ---------- Chanter : forme d'onde et verdict ---------- */
+.pbar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 2px 0 6px; }
+.pbar i { display: block; height: 100%; width: 0; background: var(--ok); border-radius: inherit; transition: width 0.35s ease; }
+.wave { position: relative; margin: 14px 0 4px; height: 96px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); transition: border-color 0.2s, box-shadow 0.2s; }
+.wave canvas { display: block; width: 100%; height: 100%; }
+.wave.rec { border-color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent-soft); }
+.wave-rec { display: none; position: absolute; top: 6px; right: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bad); }
+.wave-rec::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--bad); animation: blink 1s infinite; }
+.wave.rec .wave-rec { display: block; }
+.wave-hint { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 16px; text-align: center; font-size: 14px; color: var(--muted); background: color-mix(in srgb, var(--surface) 70%, transparent); border-radius: inherit; }
+.wave-hint[hidden] { display: none; }
+@keyframes blink { 50% { opacity: 0.25; } }
+.pad .primary.big { min-height: 56px; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.primary .ico { width: 22px; height: 22px; }
+.pad.vdpad { border-top: none; animation: rise 0.22s ease-out; }
+.pad.vdpad.is-ok { background: #e4f2e9; }
+.pad.vdpad.is-bad { background: #f8e3e0; }
+.pad .vd { align-items: center; gap: 12px; padding: 2px 2px 4px; }
+.vd-icon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #fff; }
+.is-ok .vd-icon { background: var(--ok); } .is-bad .vd-icon { background: var(--bad); }
+.vd-title { font: 700 20px var(--display); text-transform: uppercase; letter-spacing: 0.05em; }
+.is-ok .vd-title { color: var(--ok); } .is-bad .vd-title { color: var(--bad); }
+.vd-text { font-size: 15px; color: var(--ink); }
+.pad.vdpad.is-ok .primary { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pad.vdpad.is-bad .primary { background: var(--bad); border-color: var(--bad); color: #fff; }
+@keyframes rise { from { transform: translateY(24px); opacity: 0.4; } }
