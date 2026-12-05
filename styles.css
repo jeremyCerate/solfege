@@ -291,3 +291,16 @@ textarea.code { width: 100%; font: 12px/1.4 ui-monospace, Menlo, monospace; padd
 .rh-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; padding: 10px 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 12px; font-size: 16px; }
 .rh-note strong { color: var(--accent-text); font-size: 18px; }
 .rh-note .secondary.small { flex: none; padding: 7px 12px; min-height: 38px; font-size: 14px; background: #fff; }
+
+/* ---------- Chanter : jauge de justesse ---------- */
+.gauge { margin: 14px 0 4px; }
+.gauge-scale { position: relative; height: 44px; border-radius: 12px; background: linear-gradient(90deg, #f6dcd8 0%, var(--surface) 30%, var(--surface) 70%, #f6dcd8 100%); border: 1px solid var(--line); overflow: hidden; }
+.gauge-scale span { position: absolute; bottom: 4px; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.g-lo { left: 8px; } .g-hi { right: 8px; } .g-mid { left: 50%; transform: translateX(-50%); }
+.gauge-ok { position: absolute; top: 0; bottom: 0; left: calc(50% - 8.75%); width: 17.5%; background: rgba(46, 125, 79, 0.13); border-left: 1px dashed rgba(46, 125, 79, 0.45); border-right: 1px dashed rgba(46, 125, 79, 0.45); }
+.needle { position: absolute; top: 4px; bottom: 18px; left: 50%; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); transition: left 0.08s linear, opacity 0.2s; }
+.needle.ok { background: var(--ok); } .needle.near { background: var(--accent-text); } .needle.far { background: var(--bad); }
+.needle.off { opacity: 0.15; left: 50% !important; }
+.heard { min-height: 24px; margin-top: 6px; font-size: 15px; text-align: center; color: var(--ink); }
+.heard small { color: var(--muted); }
+input[type=range][data-sing-tempo] { width: 100%; accent-color: var(--accent-text); }

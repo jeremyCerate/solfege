@@ -3,6 +3,7 @@ import { NAMES, noteName, intervalInfo, mod, midi, BEAT, generateRhythm } from '
 import { ensureAudio, playSequence, playStep, stopAll, perfTimeOf, tapSound } from './audio.js';
 import { Score } from './staff.js';
 import { chantCard, mountChants, unmountChants } from './chant.js';
+import { SING_CAT, initSing, openSing, stopSing } from './sing.js';
 
 let env = null; // { app, store, save, record }
 let st = null; // état de la série en cours
@@ -64,6 +65,7 @@ export const LEARN_CATS = [
   { id: 'read', title: 'Lecture de notes', desc: 'Nommer les notes sur la portée', unit: 'série', intro: `Une note s'affiche, tu donnes son nom. Série de ${READ_COUNT} notes.`, levels: READ_LEVELS },
   { id: 'iv', title: 'Intervalles', desc: "Reconnaître deux notes à l'oreille", unit: 'série', intro: `Deux notes sont jouées, tu reconnais l'intervalle. Série de ${IV_COUNT} questions.`, levels: IV_LEVELS },
   { id: 'rh', title: 'Lecture de rythme', desc: 'Frapper un rythme sur la pulsation', unit: 'rythme', intro: "Un rythme de 4 mesures s'affiche, tu le frappes sur la pulsation.", levels: RH_LEVELS },
+  SING_CAT,
 ];
 const catOf = (levelId) => LEARN_CATS.find((c) => c.levels.some((l) => l.id === levelId));
 const levelOf = (levelId) => catOf(levelId).levels.find((l) => l.id === levelId);
@@ -75,6 +77,7 @@ const bar = (title, cat) => `<header class="bar"><button class="back" data-act="
 
 export function initLearn(e) {
   env = e;
+  initSing({ ...e, bar, resultCard });
   env.app.addEventListener('click', onClick);
   env.app.addEventListener('pointerdown', (ev) => {
     if (ev.target.closest('.tapzone')) { ev.preventDefault(); tap(ev.timeStamp); }
@@ -91,6 +94,7 @@ export function initLearn(e) {
 }
 
 export function stopLearn() {
+  stopSing();
   clearTimeout(timer);
   unmountChants();
   if (st && st.playing) st.playing.stop();
@@ -510,7 +514,7 @@ function rhEvaluate() {
   drawRh();
 }
 
-const OPEN = { read: openRead, iv: openIv, rh: openRh };
+const OPEN = { read: openRead, iv: openIv, rh: openRh, sing: openSing };
 
 // ---------- Commun ----------
 function resultCard(ok, total, line, extra) {

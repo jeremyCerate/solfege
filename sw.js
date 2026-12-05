@@ -1,9 +1,9 @@
 // Hors-ligne : le réseau d'abord (pour toujours avoir la dernière version), le cache en secours.
-const CACHE = 'solfege-v15';
+const CACHE = 'solfege-v16';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/music.js', 'js/audio.js', 'js/staff.js', 'js/learn.js',
-  ...['A3', 'C4', 'Ds4', 'Fs4', 'A4', 'C5', 'Ds5', 'Fs5'].map((n) => `piano/${n}.mp3`),
+  'js/app.js', 'js/music.js', 'js/audio.js', 'js/staff.js', 'js/learn.js', 'js/chant.js', 'js/pitch.js', 'js/sing.js',
+  ...['C2', 'Ds2', 'Fs2', 'A2', 'C3', 'Ds3', 'Fs3', 'A3', 'C4', 'Ds4', 'Fs4', 'A4', 'C5', 'Ds5', 'Fs5', 'A5', 'C6'].map((n) => `piano/${n}.mp3`),
   'fonts/Bravura.woff2', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-512.png',
 ];
 
